@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>멜로디아 — 하프의 호수</title>
+<style>
+:root{color-scheme:dark;--ink:#eeeaff;--muted:#b9b1d8;--gold:#f4d89a;--violet:#b9a2ff}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080b19;color:var(--ink);font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif}
+#game{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hud{position:fixed;inset:0;pointer-events:none;padding:clamp(14px,3vw,28px);display:flex;flex-direction:column;justify-content:space-between}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.brand{letter-spacing:.18em;font-size:11px;color:#c9b9ff;text-transform:uppercase}
+h1{font-size:clamp(18px,3vw,25px);font-weight:500;margin:5px 0 0}
+.chapter{border:1px solid #a99bda55;background:#12162dcc;border-radius:16px;padding:10px 14px;backdrop-filter:blur(12px);font-size:12px;color:#ded6ff}
+.status{align-self:flex-start;margin-top:12px;padding:9px 13px;border-radius:99px;background:#10162dcc;border:1px solid #ffffff18;color:#d6d0eb;font-size:12px}
+.bottom{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+.hint{max-width:420px;background:#10162dcc;border:1px solid #ffffff1c;border-radius:16px;padding:12px 15px;backdrop-filter:blur(12px);font-size:13px;line-height:1.5;color:#ded9f2}
+.controls{display:flex;gap:8px;pointer-events:auto}
+.controls button,.action{border:1px solid #c8baff55;background:#1a1b36dd;color:#fff;border-radius:14px;min-width:48px;height:48px;font-size:18px;box-shadow:0 8px 25px #0005;touch-action:none}
+.controls button:active,.action:active{background:#5d4c91}
+#interact{font-size:12px;padding:0 14px;min-width:76px}
+.overlay{position:fixed;inset:0;display:grid;place-items:center;background:#060817a8;backdrop-filter:blur(8px);padding:20px}
+.panel{width:min(440px,100%);background:linear-gradient(145deg,#202344f5,#101528f5);border:1px solid #c8baff55;border-radius:24px;padding:24px;box-shadow:0 25px 90px #0009;text-align:center}
+.panel .eyebrow{font-size:11px;letter-spacing:.2em;color:#c6b5ff}
+.panel h2{font-weight:500;margin:10px 0 8px;font-size:25px}
+.panel p{color:#d0cbe1;font-size:14px;line-height:1.65}
+.notes{display:flex;gap:8px;justify-content:center;margin:20px 0;flex-wrap:wrap}
+.note{width:54px;height:66px;border-radius:14px;border:1px solid #d8c9ff55;background:#292747;color:#fff;font-size:21px}
+.note small{display:block;font-size:10px;color:#c8bce8;margin-top:4px}
+.note:active{transform:translateY(2px);background:#695a9a}
+.action{height:44px;padding:0 22px;font-size:13px;margin-top:8px}
+.hidden{display:none!important}
+@media(max-width:600px){.chapter{max-width:145px}.bottom{align-items:flex-end}.hint{font-size:11px;max-width:55%}.controls{gap:5px}.controls button{min-width:42px;height:44px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div class="hud">
+ <div>
+  <div class="top"><div><div class="brand">M E L O D I A</div><h1>하프의 호수</h1></div><div class="chapter">CHAPTER 02<br>기억의 물결</div></div>
+  <div class="status" id="status">호숫가를 따라 빛나는 하프를 찾아보세요.</div>
+ </div>
+ <div class="bottom">
+  <div class="hint" id="hint">화면을 드래그하거나 방향 버튼으로 이동해요.<br>빛나는 하프 가까이에서 <b>연주</b>를 눌러 퍼즐을 시작하세요.</div>
+  <div class="controls">
+   <button data-move="up" aria-label="위">↑</button><button data-move="left" aria-label="왼쪽">←</button><button data-move="down" aria-label="아래">↓</button><button data-move="right" aria-label="오른쪽">→</button><button id="interact">연주</button>
+  </div>
+ </div>
+</div>
+<div class="overlay" id="intro"><div class="panel"><div class="eyebrow">A QUIET MUSICAL JOURNEY</div><h2>멜로디아</h2><p>오르골에서 태어난 작은 그림자가<br>잊힌 선율을 찾아 호수에 도착했어요.</p><p>잔잔한 물결을 따라 하프를 찾아가 보세요.</p><button class="action" id="start">여정 시작하기</button></div></div>
+<div class="overlay hidden" id="puzzle"><div class="panel"><div class="eyebrow">HARP MEMORY</div><h2>물결의 선율</h2><p id="puzzleText">하프가 들려준 음을 순서대로 따라 연주해 주세요.</p><div class="notes" id="notes"></div><button class="action" id="closePuzzle">그만두기</button></div></div>
+<div class="overlay hidden" id="win"><div class="panel"><div class="eyebrow">CHAPTER CLEAR</div><h2>호수가 기억했어요</h2><p>작은 그림자의 몸에 금빛 현 하나가 깃들었습니다.<br>새로운 기억이 조용히 빛나요.</p><button class="action" id="again">호숫가 산책 계속하기</button></div></div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let w=0,h=0,dpr=1,t=0,started=false,solved=false,puzzleOpen=false;
+const player={x:0,y:0,vx:0,vy:0};
+const keys={up:false,down:false,left:false,right:false};
+const harp={x:.69,y:.48};
+const sequence=[1,3,0,2],labels=['도','미','솔','라'];let entered=[];
+function resize(){dpr=Math.min(devicePixelRatio||1,2);w=innerWidth;h=innerHeight;canvas.width=w*dpr;canvas.height=h*dpr;canvas.style.width=w+'px';canvas.style.height=h+'px';ctx.setTransform(dpr,0,0,dpr,0,0);if(!player.x){player.x=w*.28;player.y=h*.58}}
+addEventListener('resize',resize);resize();
+function rounded(x,y,ww,hh,r){ctx.beginPath();ctx.roundRect(x,y,ww,hh,r);ctx.fill()}
+function draw(){
+ t+=.016;ctx.clearRect(0,0,w,h);
+ let g=ctx.createLinearGradient(0,0,0,h);g.addColorStop(0,'#10152e');g.addColorStop(.55,'#172a42');g.addColorStop(1,'#080f20');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+ // distant moon and stars
+ ctx.fillStyle='#f4e7c8';ctx.globalAlpha=.8;ctx.beginPath();ctx.arc(w*.78,h*.16,Math.min(w,h)*.045,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
+ for(let i=0;i<65;i++){let x=(i*137.5)%w,y=(i*71.3)% (h*.48);ctx.fillStyle=`rgba(220,218,255,${.2+.35*Math.sin(t*1.4+i)})`;ctx.fillRect(x,y,1.5,1.5)}
+ // shore
+ ctx.fillStyle='#172b32';ctx.beginPath();ctx.moveTo(0,h*.38);ctx.bezierCurveTo(w*.2,h*.31,w*.3,h*.55,w*.5,h*.49);ctx.bezierCurveTo(w*.72,h*.42,w*.8,h*.28,w,h*.37);ctx.lineTo(w,h);ctx.lineTo(0,h);ctx.fill();
+ // lake
+ let lake=ctx.createLinearGradient(0,h*.43,0,h);lake.addColorStop(0,'#254b63');lake.addColorStop(1,'#0d1d35');ctx.fillStyle=lake;ctx.beginPath();ctx.ellipse(w*.57,h*.68,w*.66,h*.36,0,0,Math.PI*2);ctx.fill();
+ for(let i=0;i<24;i++){let yy=h*.5+i*h*.018,xx=w*.12+((i*83+t*9)%(w*.75));ctx.strokeStyle=`rgba(180,211,229,${.07+.08*Math.sin(t+i)})`;ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(xx,yy,18+(i%5)*7,2,0,0,Math.PI*2);ctx.stroke()}
+ // lily pads
+ for(let i=0;i<9;i++){let x=(i*173+80)%w,y=h*(.55+(i%4)*.085);ctx.fillStyle='#41675d';ctx.beginPath();ctx.ellipse(x,y,17,7,.15,0,Math.PI*2);ctx.fill()}
+ // harp glow and stylized harp
+ let hx=harp.x*w,hy=harp.y*h,pulse=1+Math.sin(t*2)*.07;
+ ctx.save();ctx.translate(hx,hy);ctx.scale(pulse,pulse);
+ let glow=ctx.createRadialGradient(0,0,5,0,0,90);glow.addColorStop(0,'#f7d99b55');glow.addColorStop(1,'#f7d99b00');ctx.fillStyle=glow;ctx.beginPath();ctx.arc(0,0,90,0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle='#e9c98c';ctx.lineWidth=7;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-22,35);ctx.quadraticCurveTo(-42,-25,-4,-56);ctx.quadraticCurveTo(30,-70,35,32);ctx.stroke();
+ ctx.strokeStyle='#ffe8b6';ctx.lineWidth=1.5;for(let i=0;i<6;i++){let x=-15+i*8;ctx.beginPath();ctx.moveTo(x,27);ctx.lineTo(-3+i*5,-47+i*3);ctx.stroke()}
+ ctx.fillStyle='#f4d99f';ctx.beginPath();ctx.arc(0,-59,5,0,Math.PI*2);ctx.fill();ctx.restore();
+ // player shadow sprite, faceless
+ const bob=Math.sin(t*3)*4;ctx.save();ctx.translate(player.x,player.y+bob);
+ ctx.fillStyle='#07081255';ctx.beginPath();ctx.ellipse(0,24,17,6,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#171329';ctx.beginPath();ctx.moveTo(-13,15);ctx.quadraticCurveTo(-20,-8,-9,-24);ctx.quadraticCurveTo(0,-34,11,-22);ctx.quadraticCurveTo(19,-4,12,15);ctx.quadraticCurveTo(0,22,-13,15);ctx.fill();
+ ctx.strokeStyle='#b79aff';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-8,-19);ctx.quadraticCurveTo(-20,-32,-9,-34);ctx.stroke();
+ ctx.fillStyle='#d6b4ff';ctx.beginPath();ctx.arc(9,-23,2.5,0,Math.PI*2);ctx.fill();
+ if(solved){ctx.strokeStyle='#f4d89a';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-9,-4);ctx.lineTo(13,-16);ctx.stroke()}
+ ctx.restore();
+ // movement
+ if(started&&!puzzleOpen){let ax=(keys.right?1:0)-(keys.left?1:0),ay=(keys.down?1:0)-(keys.up?1:0);let len=Math.hypot(ax,ay)||1;ax/=len;ay/=len;player.vx+=(ax*2.7-player.vx)*.16;player.vy+=(ay*2.7-player.vy)*.16;player.x+=player.vx;player.y+=player.vy;player.x=Math.max(24,Math.min(w-24,player.x));player.y=Math.max(h*.36,Math.min(h-65,player.y))}
+ requestAnimationFrame(draw);
+}
+draw();
+function near(){return Math.hypot(player.x-harp.x*w,player.y-harp.y*h)<Math.min(115,w*.22)}
+function interact(){if(!started)return;if(solved){document.getElementById('status').textContent='금빛 현이 작은 그림자와 함께 빛나요.';return}if(near()){puzzleOpen=true;document.getElementById('puzzle').classList.remove('hidden')}else{document.getElementById('status').textContent='하프의 은은한 빛을 따라 조금 더 가까이 가보세요.'}}
+document.getElementById('start').onclick=()=>{started=true;document.getElementById('intro').classList.add('hidden')};
+document.getElementById('interact').onclick=interact;
+document.getElementById('closePuzzle').onclick=()=>{puzzleOpen=false;document.getElementById('puzzle').classList.add('hidden')};
+document.getElementById('again').onclick=()=>{document.getElementById('win').classList.add('hidden');document.getElementById('status').textContent='하프의 선율이 호수에 오래도록 남아 있어요.'};
+document.querySelectorAll('[data-move]').forEach(b=>{let k=b.dataset.move;b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
+addEventListener('keydown',e=>{let map={ArrowUp:'up',w:'up',ArrowDown:'down',s:'down',ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right'};if(map[e.key])keys[map[e.key]]=true;if(e.key===' '||e.key==='Enter')interact()});
+addEventListener('keyup',e=>{let map={ArrowUp:'up',w:'up',ArrowDown:'down',s:'down',ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right'};if(map[e.key])keys[map[e.key]]=false});
+const notes=document.getElementById('notes');
+labels.forEach((label,i)=>{let b=document.createElement('button');b.className='note';b.innerHTML=label+'<small>음 '+(i+1)+'</small>';b.onclick=()=>{if(!puzzleOpen)return;entered.push(i);let correct=entered.every((v,j)=>v===sequence[j]);if(!correct){entered=[];document.getElementById('puzzleText').textContent='선율이 흐트러졌어요. 처음부터 다시 연주해 보세요.';return}if(entered.length===sequence.length){solved=true;puzzleOpen=false;document.getElementById('puzzle').classList.add('hidden');document.getElementById('win').classList.remove('hidden');document.getElementById('status').textContent='퍼즐을 완성했어요!';document.getElementById('hint').innerHTML='하프의 선율을 기억했어요.<br>금빛 현이 작은 그림자에게 깃들었습니다.'}else{document.getElementById('puzzleText').textContent=`좋아요. ${entered.length} / ${sequence.length}개의 음을 기억했어요.`}};notes.appendChild(b)});
+})();
+</script>
+</body></html>
